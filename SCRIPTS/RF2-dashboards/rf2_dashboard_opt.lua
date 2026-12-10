@@ -16,6 +16,8 @@ local M = {
         {"reserve_capa"    , VALUE ,   0, 0, 40  },
         {"currTop"         , VALUE , 200, 60,400 },
         {"tempTop"         , VALUE ,  80, 30,150 },
+        {"armSwitch"       , SOURCE, 0 },
+
         {"textColor"       , COLOR , WHITE       },
     },
 
