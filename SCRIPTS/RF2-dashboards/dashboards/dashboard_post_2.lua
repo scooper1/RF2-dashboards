@@ -1,7 +1,7 @@
 ---- #########################################################################
 ---- #                                                                       #
 ---- # License: Creative Commons Attribution-NoDerivatives 4.0 (CC BY-ND)    #
----- # https://creativecommons.org/licenses/by-nd/4.0/                       #
+---- # https://creativecommons.org                       #
 ---- #                                                                       #
 ---- # You are free to use and modify this software for personal use.        #
 ---- # You may share this software in its original, unmodified form,         #
@@ -83,29 +83,20 @@ M.build_ui = function(wgt)
         }
     })
 
-    -- -- horizontal line in the middle
-    -- pMain:build({
-    --     {type="hline",
-    --         x=40, y=70,
-    --         h=2,
-    --         w=LCD_W - 2*70,
-    --         color=lvgl2.RGB(0x444444)
-    --     }
-    -- })
-
     -- capacity
     lib_post_bar.build_ui(pMain, wgt, 1,1, lvgl2.RGB(0xFF623F), "Capacity",
-        -- function() return string.format("%dmah", wgt.values.capaRemain or 0) end,
-        -- function() return string.format("%d%% (used: %dmah)", wgt.values.capaPercent, wgt.values.capaUsed or 0) end,
         function() return string.format("%dmah", wgt.values.capaUsed or 0) end,
         function() return wgt.values.capaPercent or 0 end,
         nil,
         wgt.tlmEngine.sensorTable.capa
     )
 
-    -- current
+    -- current & peak watts
     lib_post_bar.build_ui(pMain, wgt, 1,2, lvgl2.RGB(0xFF623F), "Current",
-        function() return string.format("+%dA", wgt.values.curr_max)  or "--A"end,
+        function()
+            if wgt.values.curr_max == nil then return "--A" end
+            return string.format("+%dA (%dw)", wgt.values.curr_max, wgt.values.watts_max or 0)
+        end,
         function() return wgt.values.curr_max_percent end,
         nil,
         wgt.tlmEngine.sensorTable.current
@@ -113,7 +104,10 @@ M.build_ui = function(wgt)
 
     -- temp
     lib_post_bar.build_ui(pMain, wgt, 1,3, lvgl2.RGB(0x1F96C2), "Esc Temp",
-        function() return string.format("+%d°c", wgt.values.EscT_max or "--°c") end,
+        function()
+            if wgt.values.EscT_max == nil then return "--°c" end
+            return string.format("+%d°c", wgt.values.EscT_max)
+        end,
         function() return wgt.values.EscT_max_percent end,
         "temperature.png",
         wgt.tlmEngine.sensorTable.temp_esc
@@ -172,13 +166,13 @@ M.build_ui = function(wgt)
         wgt.tlmEngine.sensorTable.rpm
     )
 
-    -- lib_post_bar.build_ui(pMain, wgt, 2,4, lvgl2.RGB(0xFFA72C), "RPM",
-    --     "111",--function() return string.format("%s%%", wgt.values.rpm_max) end,
-    --     "222",--function() return wgt.values.rpm_max end,
-    --     nil,
-    --     wgt.tlmEngine.sensorTable.throttle_percent
-    --     -- wgt.tlmEngine.sensorTable.rpm
-    -- )
+    -- min cell voltage
+    lib_post_bar.build_ui(pMain, wgt, 2,4, lvgl2.RGB(0xFF623F), "Min Cell",
+        function() return string.format("%.02fv", wgt.values.vcel_min or 0) end,
+        function() return wgt.values.cell_percent end,
+        nil,
+        wgt.tlmEngine.sensorTable.batt_voltage
+    )
 
     -- status bar
     wgt.statusbar.init(wgt, "Shmuely", {
@@ -189,4 +183,3 @@ M.build_ui = function(wgt)
 end
 
 return M
-

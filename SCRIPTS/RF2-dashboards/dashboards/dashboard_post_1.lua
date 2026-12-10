@@ -1,7 +1,7 @@
 ---- #########################################################################
 ---- #                                                                       #
 ---- # License: Creative Commons Attribution-NoDerivatives 4.0 (CC BY-ND)    #
----- # https://creativecommons.org/licenses/by-nd/4.0/                       #
+---- # https://creativecommons.org                       #
 ---- #                                                                       #
 ---- # You are free to use and modify this software for personal use.        #
 ---- # You may share this software in its original, unmodified form,         #
@@ -68,9 +68,12 @@ M.build_ui = function(wgt)
     -- main dashboard area
     local pMain = lvgl.box({x=0, y=wgt.selfTopbarHeight*lvSCALE})
 
-    -- current
+    -- current & peak watts
     lib_post_arc.build_ui(pMain, wgt, 1,1, lvgl2.RGB(0xFF623F), "Current",
-        function() return string.format("+%dA", wgt.values.curr_max)  or "--A"end,
+        function()
+            if wgt.values.curr_max == nil then return "--A" end
+            return string.format("+%dA\nPk: %dw", wgt.values.curr_max, wgt.values.watts_max or 0)
+        end,
         function() return wgt.values.curr_max_percent end,
         nil,
         wgt.tlmEngine.sensorTable.current
@@ -78,7 +81,10 @@ M.build_ui = function(wgt)
 
     -- temp
     lib_post_arc.build_ui(pMain, wgt, 1,2, lvgl2.RGB(0x1F96C2), "Esc Temp",
-        function() return string.format("+%d°c", wgt.values.EscT_max or "--°c") end,
+        function()
+            if wgt.values.EscT_max == nil then return "--°c" end
+            return string.format("+%d°c", wgt.values.EscT_max)
+        end,
         function() return wgt.values.EscT_max_percent end,
         "temperature.png",
         wgt.tlmEngine.sensorTable.temp_esc
@@ -100,9 +106,9 @@ M.build_ui = function(wgt)
         wgt.tlmEngine.sensorTable.link_rqly
     )
 
-    -- Battery
+    -- Battery & min cell voltage
     lib_post_arc.build_ui(pMain, wgt, 2,1, lvgl2.RGB(0xFF623F), "Battery",
-        function() return string.format("%.02fv",  wgt.values.volt) end,
+        function() return string.format("%.02fv\nMin: %.02fv", wgt.values.volt, wgt.values.vcel_min or 0) end,
         function() return wgt.values.cell_percent end,
         nil,
         wgt.tlmEngine.sensorTable.batt_voltage
@@ -163,4 +169,3 @@ M.build_ui = function(wgt)
 end
 
 return M
-

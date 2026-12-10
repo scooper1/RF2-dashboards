@@ -1,7 +1,7 @@
 ---- #########################################################################
 ---- #                                                                       #
 ---- # License: Creative Commons Attribution-NoDerivatives 4.0 (CC BY-ND)    #
----- # https://creativecommons.org/licenses/by-nd/4.0/                       #
+---- # https://creativecommons.org                       #
 ---- #                                                                       #
 ---- # You are free to use and modify this software for personal use.        #
 ---- # You may share this software in its original, unmodified form,         #
@@ -109,6 +109,14 @@ M.build_ui = function(wgt)
         }
     }})
 
+    -- governor & flight mode
+    pMain:build({{type="box", x=235*lvSCALE, y=0,
+        children={
+            {type="label", text=function() return string.format("Gov: %s", wgt.values.governor_str or "---") end, x=0, y=4*lvSCALE, font=FS.FONT_6, color=YELLOW},
+            {type="label", text=function() return wgt.values.flight_mode_str or "FM0" end, x=0, y=20*lvSCALE, font=FS.FONT_6, color=titleGreyColor},
+        }
+    }})
+
     -- capacity
     local bCapa = pMain:box({x=5*lvSCALE, y=is800 and 250 or 145})
     bCapa:label({text=function() return string.format("Capacity (Total: %s)", wgt.values.capaTotal) end,  x=0, y=0, font=FS.FONT_6, color=titleGreyColor})
@@ -119,14 +127,13 @@ M.build_ui = function(wgt)
     )
     bCapa:label({x=25*lvSCALE,  y=16*lvSCALE, font=FS.FONT_16 ,color=WHITE, text=function() return string.format("%d%%", wgt.values.capaPercent) end})
     bCapa:label({x=110*lvSCALE, y=22*lvSCALE, font=FS.FONT_12 ,color=WHITE, text=function() return string.format("(%.02fv)", wgt.values.volt) end})
-    -- bCapa:label({x=5, y=18, font=FS.FONT_8 ,color=WHITE, text=function() return string.format("%dmah", wgt.values.capaTotal) end})
     bCapa:label({text=function() return string.format("used:\n%dmah", wgt.values.capaUsed or 0) end, x=220*lvSCALE, y=20*lvSCALE, font=FS.FONT_6 ,color=WHITE})
 
 
     -- current
     local g_rad = 50*lvSCALE
-    local g_thick = is800 and 14*lvSCALE or 8 --11 8*lvSCALE--11
-    local gm_rad = g_rad-g_thick -- 10*lvSCALE
+    local g_thick = is800 and 14*lvSCALE or 8
+    local gm_rad = g_rad-g_thick
     local gm_thick = g_thick * 0.6
     local g_y = 55*lvSCALE
     local g_angel_min = 140
@@ -163,8 +170,14 @@ M.build_ui = function(wgt)
     pMain:box({x=2+4*g_rad+20*lvSCALE, y=g_y,
         children={
             {type="label", text="temp",  x=35*lvSCALE, y=85*lvSCALE, font=FS.FONT_6, color=titleGreyColor},
-            {type="label", x=35*lvSCALE, y=40*lvSCALE, text=function() return string.format("%d°c", wgt.values.EscT or "--°c") end, font=FS.FONT_8, color=txtColor},
-            {type="label", x=35*lvSCALE, y=65*lvSCALE, text=function() return string.format("+%d°c", wgt.values.EscT_max or "--°c") end, font=FS.FONT_8, color=txtColor},
+            {type="label", x=35*lvSCALE, y=40*lvSCALE, text=function()
+                if wgt.values.EscT == nil then return "--°c" end
+                return string.format("%d°c", wgt.values.EscT)
+            end, font=FS.FONT_8, color=txtColor},
+            {type="label", x=35*lvSCALE, y=65*lvSCALE, text=function()
+                if wgt.values.EscT_max == nil then return "--°c" end
+                return string.format("+%d°c", wgt.values.EscT_max)
+            end, font=FS.FONT_8, color=txtColor},
             {type="arc",   x=50*lvSCALE, y=50*lvSCALE, radius=g_rad, thickness=g_thick, startAngle=g_angel_min, endAngle=g_angel_max, color=lvgl2.RGB(0x444444)},
             {type="arc",   x=50*lvSCALE, y=50*lvSCALE, radius=gm_rad, thickness=gm_thick, startAngle=g_angel_min, endAngle=function() return calEndAngle(wgt.values.EscT_max_percent) end, color=lvgl2.RGB(0x1F96C2), opacity=180},
             {type="arc",   x=50*lvSCALE, y=50*lvSCALE, radius=g_rad,  thickness=g_thick,  startAngle=g_angel_min, endAngle=function() return calEndAngle(wgt.values.EscT_percent)     end, color=lvgl2.RGB(0x1F96C2)},
@@ -176,7 +189,6 @@ M.build_ui = function(wgt)
     local isizeh=is800 and 200 or 100
     pMain:box({x=330*lvSCALE, y=5*lvSCALE, visible=function() return wgt.is_connected==true end,
         children={
-            -- {type="rectangle", x=0, y=0, w=isizew, h=isizeh, thickness=4, rounded=15, filled=false, color=GREY},
             {type="image", x=0, y=0, w=isizew, h=isizeh, fill=false, file=function() return wgt.values.img_craft_image_name end},
             -- craft name
             {type="rectangle", x=6*lvSCALE, y=isizeh-25*lvSCALE, w=isizew-20, h=20*lvSCALE, filled=true, rounded=8, color=DARKGREY, opacity=200},
@@ -184,7 +196,6 @@ M.build_ui = function(wgt)
             -- flights count
             {type="label", text=function() return string.format("%s Flights", wgt.values.model_total_flights or "000") end , x=is800 and 90 or 8*lvSCALE, y=isizeh+10*lvSCALE, font=FS.FONT_8, color=lvgl2.RGB(0x999999)},
     }})
-
 
     -- failed to arm flags
     pMain:box({x=100*lvSCALE, y=25*lvSCALE, visible=function() return wgt.values.arm_fail end,
@@ -222,7 +233,7 @@ M.build_ui = function(wgt)
     wgt.statusbar.init(wgt, "VenbS & Shmuely", {
         {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
         {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
-        {name="Curr+:", ftxt=function() return string.format("A: %d/%dA",           wgt.values.curr,        wgt.values.curr_max     ) end, sensor=wgt.tlmEngine.sensorTable.current},
+        {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%dw)",     wgt.values.curr,        wgt.values.curr_max, wgt.values.watts_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
         {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power},
         {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent},
     })
@@ -235,4 +246,3 @@ M.refresh = function(wgt, event, touchState)
 end
 
 return M
-

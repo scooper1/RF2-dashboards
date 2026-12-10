@@ -45,8 +45,12 @@ local testState = {
 local function buildSensorList(wgt)
     sensorIds = {}
     for _, entry in pairs(wgt.tlmEngine.sensorTable) do
-        if entry.sourceId ~= nil then
-            sensorIds[#sensorIds + 1] = entry.sourceId
+        local src = entry.sourceId
+        if type(src) == "function" then
+            src = src()
+        end
+        if type(src) == "string" and src ~= "" then
+            sensorIds[#sensorIds + 1] = src
         end
     end
     table.sort(sensorIds)
