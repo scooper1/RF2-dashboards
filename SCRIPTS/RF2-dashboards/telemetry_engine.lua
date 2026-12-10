@@ -10,20 +10,34 @@ local rob_sim = true
 local NAN_VAL = 111
 M.is_post_flight = false
 
+local function num(v, default)
+    local n = tonumber(v)
+    if n == nil or n ~= n or n == math.huge or n == -math.huge then
+        return default or 0
+    end
+    return n
+end
+
 local sensorTable
 sensorTable = {
     -- VFR / RQly
     link_rqly = {
         name = "link_rqly",
-        sourceId = (protocol=="sport") and "VFR" or "RQly",
+        sourceId = function() return (protocol == "sport") and "VFR" or "RQly" end,
         lastValueMin = NAN_VAL,
         update_sim = function(sensor)
             if sensor.lastValueMin == NAN_VAL then
                 sensor.lastValueMin = 42
             end
         end,
-        isWarn  = function() return sensorTable.link_rqly.lastValueMin > 0 and sensorTable.link_rqly.lastValueMin < 90 end,
-        isAlert = function() return sensorTable.link_rqly.lastValueMin > 0 and sensorTable.link_rqly.lastValueMin < 80 end,
+        isWarn  = function()
+            local v = sensorTable.link_rqly.lastValueMin
+            return v ~= NAN_VAL and v > 0 and v < 90
+        end,
+        isAlert = function()
+            local v = sensorTable.link_rqly.lastValueMin
+            return v ~= NAN_VAL and v > 0 and v < 80
+        end,
         sim = {
             getValue = function() return 92 end,
         },
@@ -34,8 +48,14 @@ sensorTable = {
         name = "link_tx_power",
         sourceId = "TPWR",
         lastValueMax = NAN_VAL,
-        isWarn  = function() return sensorTable.link_tx_power.lastValueMax > 100 end,
-        isAlert = function() return sensorTable.link_tx_power.lastValueMax > 250 end,
+        isWarn  = function()
+            local v = sensorTable.link_tx_power.lastValueMax
+            return v ~= NAN_VAL and v > 100
+        end,
+        isAlert = function()
+            local v = sensorTable.link_tx_power.lastValueMax
+            return v ~= NAN_VAL and v > 250
+        end,
         update_sim = function(sensor)
             if sensor.lastValueMax == NAN_VAL then
                 sensor.lastValueMax = 100
@@ -50,7 +70,6 @@ sensorTable = {
     isArmed = {
         name = "is_armed",
         sourceId = "ARM",
-        -- getVal = function() return getValue("ARM") end,
         sim = {
             getValue = function() return 0 end,
         },
@@ -76,10 +95,14 @@ sensorTable = {
                 sensor.lastValueMin = 23.0
             end
         end,
-        -- 15%=3.710v
-        --  7%=3.601v
-        isWarn  = function() return sensorTable.batt_voltage.lastValueMin < 15 end,
-        isAlert = function() return sensorTable.batt_voltage.lastValueMin <  7 end,
+        isWarn  = function()
+            local v = sensorTable.batt_voltage.lastValueMin
+            return v ~= NAN_VAL and v < 15
+        end,
+        isAlert = function()
+            local v = sensorTable.batt_voltage.lastValueMin
+            return v ~= NAN_VAL and v < 7
+        end,
         sim = {
             getValue = function() return 23.0 end,
         },
@@ -92,31 +115,28 @@ sensorTable = {
         lastValueMin = NAN_VAL,
         lastValueMax = NAN_VAL,
         isWarn = function()
-            local dv = sensorTable.vbec.lastValueMax - sensorTable.vbec.lastValueMin
-            if dv > 0.5 then
-                -- log("vbec.isWarn() called, dv=%s (min: %s, max: %s)", dv, sensorTable.vbec.lastValueMin, sensorTable.vbec.lastValueMax)
-                return true
+            local vMin = sensorTable.vbec.lastValueMin
+            local vMax = sensorTable.vbec.lastValueMax
+            if vMin == NAN_VAL or vMax == NAN_VAL then
+                return false
             end
-            -- log("vbec.isWarn() called, v=%s", v)
-            return false
+            return (vMax - vMin) > 0.5
         end,
         isAlert = function()
-            local dv = sensorTable.vbec.lastValueMax - sensorTable.vbec.lastValueMin
-            if dv > 0.9 then
-                -- log("vbec.isAlert() called, dv=%s (min: %s, max: %s)", dv, sensorTable.vbec.lastValueMin, sensorTable.vbec.lastValueMax)
-                return true
+            local vMin = sensorTable.vbec.lastValueMin
+            local vMax = sensorTable.vbec.lastValueMax
+            if vMin == NAN_VAL or vMax == NAN_VAL then
+                return false
             end
-            -- log("vbec.isAlert() called, v=%s", v)
-            return false
+            return (vMax - vMin) > 0.9
         end,
         fPercent = function(v)
-            if v == NAN_VAL then
+            local val = tonumber(v)
+            local vMax = sensorTable.vbec.lastValueMax
+            if val == nil or val == NAN_VAL or vMax == nil or vMax == NAN_VAL or vMax <= 4.9 then
                 return 0
             end
-            if sensorTable.vbec.lastValueMax <= 4.9 then
-                return 0
-            end
-            return math.min(100, math.max(0, ((v - 4.9) / (sensorTable.vbec.lastValueMax - 4.9)) * 100))
+            return math.min(100, math.max(0, ((val - 4.9) / (vMax - 4.9)) * 100))
         end,
         update_sim = function(sensor)
             if sensor.lastValueMin == NAN_VAL then
@@ -129,7 +149,7 @@ sensorTable = {
     -- headspeed
     rpm = {
         name = "headspeed",
-        sourceId = "Hspd", -- Hspd / RPM
+        sourceId = "Hspd",
         lastValueMax = NAN_VAL,
         update_sim = function(sensor)
             if sensor.lastValueMax == NAN_VAL then
@@ -147,14 +167,20 @@ sensorTable = {
         name = "current",
         sourceId = "Curr",
         lastValueMax = NAN_VAL,
-        maxCurrentFromOptions = 1000, -- will be filled from wgt.options.currTop
+        maxCurrentFromOptions = 1000,
         update_sim = function(sensor)
             if sensor.lastValueMax == NAN_VAL then
                 sensor.lastValueMax = 115
             end
         end,
-        isWarn  = function() return sensorTable.current.lastValueMax > sensorTable.current.maxCurrentFromOptions - 20 end,
-        isAlert = function() return sensorTable.current.lastValueMax > sensorTable.current.maxCurrentFromOptions end,
+        isWarn  = function()
+            local v = sensorTable.current.lastValueMax
+            return v ~= NAN_VAL and v > (num(sensorTable.current.maxCurrentFromOptions, 1000) - 20)
+        end,
+        isAlert = function()
+            local v = sensorTable.current.lastValueMax
+            return v ~= NAN_VAL and v > num(sensorTable.current.maxCurrentFromOptions, 1000)
+        end,
         sim = {
             getValue = function() return 40 end,
         },
@@ -163,7 +189,7 @@ sensorTable = {
     -- ESC Temperature
     temp_esc = {
         name = "esc_temp",
-        sourceId = "Tesc", -- Tesc
+        sourceId = "Tesc",
         lastValue = NAN_VAL,
         lastValueMax = NAN_VAL,
         update_sim = function(sensor)
@@ -171,48 +197,35 @@ sensorTable = {
                 sensor.lastValueMax = 120
             end
         end,
-        isWarn  = function() return sensorTable.temp_esc.lastValueMax > 80 end,
-        isAlert = function() return sensorTable.temp_esc.lastValueMax > 90 end,
+        isWarn  = function()
+            local v = sensorTable.temp_esc.lastValueMax
+            return v ~= NAN_VAL and v > 80
+        end,
+        isAlert = function()
+            local v = sensorTable.temp_esc.lastValueMax
+            return v ~= NAN_VAL and v > 90
+        end,
         sim = {
             getValue = function() return 40 end,
         },
-        --     if isFahrenheit then
-        --         -- Convert from Celsius to Fahrenheit
-        --         return value * 1.8 + 32, major, "°F"
-        --     end
-        --     -- Default: return Celsius
-        --     return value, major, "°C"
     },
 
     capa = {
         name = "capacity",
-        sourceId = "Capa", -- Capa
+        sourceId = "Capa",
         lastValue = NAN_VAL,
-        isWarn  = function() return sensorTable.capa.lastValue < 20 end,
-        isAlert = function() return sensorTable.capa.lastValue < 10 end,
+        isWarn  = function()
+            local v = sensorTable.capa.lastValue
+            return v ~= NAN_VAL and v < 20
+        end,
+        isAlert = function()
+            local v = sensorTable.capa.lastValue
+            return v ~= NAN_VAL and v < 10
+        end,
         sim = {
             getValue = function() return 1000 end,
         },
     },
-
-    -- governor = {
-    --     name = "governor",
-    --     sourceId = nil,
-    --         sim = { min = 0, max = 200 },
-    -- },
-
-    -- -- Adjustment
-    -- adj_f = {
-    --     name = "adj_func",
-    --     sourceId = nil,
-    --         sim = { min = 0, max = 10 },
-    -- },
-
-    -- adj_v = {
-    --     name = "adj_val",
-    --     sourceId = nil,
-    --         sim = { min = 0, max = 2000 },
-    -- },
 
     -- PID and Rate Profiles
     pid_profile = {
@@ -244,8 +257,14 @@ sensorTable = {
         name = "throttle_pct",
         sourceId = "Thr",
         lastValueMax = NAN_VAL,
-        isWarn  = function() return sensorTable.throttle_percent.lastValueMax > 90 end,
-        isAlert = function() return sensorTable.throttle_percent.lastValueMax > 95 end,
+        isWarn  = function()
+            local v = sensorTable.throttle_percent.lastValueMax
+            return v ~= NAN_VAL and v > 90
+        end,
+        isAlert = function()
+            local v = sensorTable.throttle_percent.lastValueMax
+            return v ~= NAN_VAL and v > 95
+        end,
         update_sim = function(sensor)
             if sensor.lastValueMax == NAN_VAL then
                 sensor.lastValueMax = 76
@@ -269,43 +288,37 @@ sensorTable = {
         },
     },
 
-
-    -- virtual is connected
+    -- virtual is connected (original Offer Shmuely getRSSI logic)
     is_connected = {
         name = "is_connected",
-        -- sourceId = "",
         getVal = function() return getRSSI() ~= 0 end,
-        -- getValMin = function() return false end,
-        -- getValMax = function() return true end,
         sim = {
             getValue = function() return true end,
         },
     },
-
 }
 
 local function searchForProtocol()
     if is_sim then
-        -- log("x-telemetery7  searchForProtocol() --> SIM (simulation mode)")
+        protocol = "sim"
         return "sim"
     end
     for n = 0, 59, 1 do
         local sensor = model.getSensor(n)
         if sensor ~= nil and sensor.name ~= '' then
             if sensor.name == "RSSI" or sensor.name == "VFR" then
-                -- log("x-telemetery7  searchForProtocol() --> SPOPRT (by %s)", sensor.name)
+                protocol = "sport"
                 return "sport"
             end
             if sensor.name == "1RSS" or sensor.name == "2RSS" or sensor.name == "RQly" then
-                -- log("x-telemetery7  searchForProtocol() --> CRSF (by %s)", sensor.name)
+                protocol = "crsf"
                 return "crsf"
             end
         end
     end
-    -- log("x-telemetery7  searchForProtocol() --> SIM (sensor not found)")
+    protocol = "sim"
     return "sim"
 end
-
 
 function M.getSensorProtocol()
     return protocol
@@ -313,119 +326,101 @@ end
 
 function M.value(objSensor)
     if objSensor == nil then
-        log("x-telemetery7  value() --> objSensor is nil")
-        return -1
+        if log then log("telemetry_engine: value() --> objSensor is nil") end
+        return 0
     end
 
-    -- in post-flight mode, return the stored value
     if M.is_post_flight then
-        if objSensor.lastValue ~= nil then
-            return objSensor.lastValue
+        if objSensor.lastValue ~= nil and objSensor.lastValue ~= NAN_VAL then
+            return num(objSensor.lastValue, 0)
         end
     end
 
     if is_sim and not rob_sim then
-        -- log("x-telemetery7  value(%s:%s) --> SIM (simulation mode)", objSensor.name, objSensor.sourceId)
-        if not objSensor.sim then
-            return -2
+        if not objSensor.sim or not objSensor.sim.getValue then
+            return 0
         end
-        if not objSensor.sim.getValue then
-            return -3
-        end
+        return objSensor.sim.getValue()
+    end
 
-        local v = objSensor.sim.getValue()
-        -- log("x-telemetery7  value(%s:%s) --> SIM (simulation mode) = %s", objSensor.name, objSensor.sourceId, v)
-        return v
+    local v
+    if objSensor.getVal and type(objSensor.getVal) == "function" then
+        v = objSensor.getVal()
+        if type(v) == "boolean" then
+            return v
+        end
+        return num(v, 0)
     end
 
     local sourceId = objSensor.sourceId
     if type(sourceId) == "function" then
         sourceId = sourceId()
     end
-
-    local v
-    if objSensor.getVal and type(objSensor.getVal) == "function" then
-        v = objSensor.getVal()
-    else
-        v = getValue(sourceId)
+    if sourceId == nil or sourceId == "" then
+        return 0
     end
-    -- objSensor.lastValue = v
-    return v
+
+    v = getValue(sourceId)
+    if type(v) == "boolean" then
+        return v
+    end
+    return num(v, 0)
 end
 
 function M.valueMin(objSensor)
-    if objSensor == nil then
-        log("x-telemetery  getValueMin() --> objSensor is nil")
-        return -1
+    if objSensor == nil or objSensor.lastValueMin == nil or objSensor.lastValueMin == NAN_VAL then
+        return 0
     end
-
-    if objSensor.lastValueMin == nil then return -3 end
-
-    return objSensor.lastValueMin
+    return num(objSensor.lastValueMin, 0)
 end
 
 function M.valueMax(objSensor)
-    if objSensor == nil then
-        log("x-telemetery7  valueMax() --> objSensor is nil")
-        return -1
+    if objSensor == nil or objSensor.lastValueMax == nil or objSensor.lastValueMax == NAN_VAL then
+        return 0
     end
-
-    if objSensor.lastValueMax == nil then return -3 end
-
-    return objSensor.lastValueMax
+    return num(objSensor.lastValueMax, 0)
 end
 
 function M.updatePostFlightValues()
-    -- log("telemetry.updatePostFlightValues() called")
-    for key, sensor in pairs(sensorTable) do
-        -- log("updatePostFlightValues: key=%s, name=%s, sourceId=%s", key, sensor.name, sensor.sourceId)
+    for _, sensor in pairs(sensorTable) do
         local v = M.value(sensor)
+        if type(v) == "number" then
+            if sensor.lastValue ~= nil then
+                sensor.lastValue = v
+            end
 
-        if sensor.lastValue ~= nil then
-            sensor.lastValue = v
-        end
+            if sensor.lastValueMin ~= nil then
+                if v ~= NAN_VAL then
+                    if v ~= 0 or (v == 0 and sensor.allow_zero == true) then
+                        if sensor.lastValueMin == NAN_VAL then
+                            sensor.lastValueMin = v
+                        else
+                            sensor.lastValueMin = math.min(v, sensor.lastValueMin)
+                        end
+                    end
+                end
+            end
 
-        if sensor.lastValueMin ~= nil then
-            -- log("updateMin [%s] %s?=%s --> %s (v%s)", sensor.name, sensor.lastValueMin, NAN_VAL, (sensor.lastValueMin == NAN_VAL), v)
-            if v ~= NAN_VAL then
-                -- if v ~= 0 or (v==0 and sensor.allow_zero==true) then
-                if v ~= 0 or (v==0 and sensor.allow_zero==true) then
-                    if sensor.lastValueMin == NAN_VAL then
-                        sensor.lastValueMin = v
+            if sensor.lastValueMax ~= nil then
+                if v ~= NAN_VAL then
+                    if sensor.lastValueMax == NAN_VAL then
+                        sensor.lastValueMax = v
                     else
-                        sensor.lastValueMin = math.min(v, sensor.lastValueMin)
+                        sensor.lastValueMax = math.max(v, sensor.lastValueMax)
                     end
                 end
             end
         end
 
-        if sensor.lastValueMax ~= nil then
-            if sensor.lastValueMax == NAN_VAL then
-                sensor.lastValueMax = v
-            else
-                sensor.lastValueMax = math.max(v, sensor.lastValueMax)
-            end
-        end
-
-        -- if sensor.update ~= nil then
-        --     sensor.update(sensor)
-        -- end
         if is_sim and sensor.update_sim ~= nil then
             sensor.update_sim(sensor)
         end
-
     end
 end
 
 function M.resetSensorsMinMax()
-    -- log("telemetry.resetSensorsMinMax() called")
-    -- for i = 0, 63 do
-    --     model.resetSensor(i)
-    -- end
-
-    log("telemetry reset lastValue to NAN_VAL")
-    for key, sensor in pairs(sensorTable) do
-        -- log(" resetting sensor: %s", sensor.name)
+    if log then log("telemetry reset lastValue to NAN_VAL") end
+    for _, sensor in pairs(sensorTable) do
         if sensor.lastValue ~= nil then
             sensor.lastValue = NAN_VAL
         end
@@ -436,86 +431,121 @@ function M.resetSensorsMinMax()
             sensor.lastValueMax = NAN_VAL
         end
     end
-
-    -- log("telemetry.resetSensorsMinMax() completed")
 end
 
 function M.isWarn(sensor)
-    if sensor == nil then
+    if sensor == nil or sensor.isWarn == nil then
         return false
     end
-    if sensor.isWarn ~=nil then
-        -- log("for statusbar telemetry.isWarn(%s) --> %s", sensor.name, sensor.isWarn())
-        return sensor.isWarn()
-    end
-    return false
+    return sensor.isWarn() == true
 end
 
 function M.isAlert(sensor)
-    if sensor == nil then
+    if sensor == nil or sensor.isAlert == nil then
         return false
     end
-    if sensor.isAlert ~=nil then
-        -- log("for statusbar telemetry.isAlert(%s) --> %s", sensor.name, sensor.isAlert())
-        return sensor.isAlert()
-    end
-    return false
+    return sensor.isAlert() == true
 end
 
+-- Rotorflight version detection (RF 2.1 <= MSP 12.07 vs RF 2.2+ >= MSP 12.08)
+local function isRf22OrNewer()
+    local apiVer = nil
+    if rf2fc ~= nil and rf2fc.msp ~= nil and rf2fc.msp.cache ~= nil then
+        apiVer = rf2fc.msp.cache.mspApiVersion
+    end
+    if type(apiVer) == "string" then
+        local maj, min = string.match(apiVer, "(%d+)%.(%d+)")
+        if maj and min then
+            return (tonumber(maj) * 100 + tonumber(min)) >= 1208
+        end
+    elseif type(apiVer) == "number" then
+        return apiVer >= 12.08
+    end
+    return true -- default to RF 2.2+ bit layout when API version not yet cached
+end
+
+local FLAGS_RF21 = {
+    [0]  = "No Gyro",
+    [1]  = "Failsafe is active",
+    [2]  = "No valid receiver signal is detected",
+    [3]  = "The FAILSAFE switch was activated",
+    [4]  = "Box Fail Safe",
+    [5]  = "Governor",
+    [7]  = "Throttle not idle",
+    [8]  = "Craft is not level enough",
+    [9]  = "Arming too soon after power on",
+    [10] = "No Pre Arm",
+    [11] = "System load is too high",
+    [12] = "Calibrating",
+    [13] = "CLI is active",
+    [14] = "CMS Menu",
+    [15] = "BST",
+    [16] = "MSP connection is active",
+    [17] = "Paralyze mode activate",
+    [18] = "GPS",
+    [19] = "Resc",
+    [20] = "RPM Filter",
+    [21] = "Reboot Required",
+    [22] = "DSHOT Bitbang",
+    [23] = "Accelerometer calibration required",
+    [24] = "ESC/Motor Protocol not configured",
+}
+
+local FLAGS_RF22 = {
+    [0]  = "No Gyro",
+    [1]  = "Failsafe is active",
+    [2]  = "No valid receiver signal is detected",
+    [3]  = "The FAILSAFE switch was activated",
+    [4]  = "Box Fail Safe",
+    [5]  = "Governor",
+    [6]  = "Crash Detected",
+    [7]  = "Throttle not idle",
+    [8]  = "Craft is not level enough",
+    [9]  = "Arming too soon after power on",
+    [10] = "No Pre Arm",
+    [11] = "System load is too high",
+    [12] = "Calibrating",
+    [13] = "CLI is active",
+    [14] = "CMS Menu",
+    [15] = "BST",
+    [16] = "MSP connection is active",
+    [17] = "Paralyze mode activate",
+    [18] = "GPS",
+    [19] = "Resc",
+    [20] = "RPM Filter",
+    [21] = "Reboot Required",
+    [22] = "DSHOT Bitbang",
+    [23] = "Accelerometer calibration required",
+    [24] = "ESC/Motor Protocol not configured",
+    [25] = "Override active",
+}
+
 function M.armingToolsIsArmed()
-    local val  = M.value(sensorTable.isArmed)
-    local is_arm = (val == 1 or val == 3)
-    -- log("isArmed: %s  (raw val: %s)", is_arm, val)
-    return is_arm
+    local val = num(M.value(sensorTable.isArmed), 0)
+    return (val == 1 or val == 3)
 end
 
 function M.armingToolsIsArmRequested()
-    local flags  = M.value(sensorTable.armdisableflags)
-    -- local is_arm_requested1 = bit32.band(flags, 0x2000000)
-    -- log("is_arm_requested1: %s  (raw val: 0x%X)", is_arm_requested1, flags)
-    local is_arm_requested2 = bit32.band(flags, bit32.lshift(1, 25)) ~= 0
-    -- log("is_arm_requested2: %s  (raw val: 0x%X)", is_arm_requested2, flags)
-    return is_arm_requested2
+    local flags = math.floor(num(M.value(sensorTable.armdisableflags), 0))
+    local armSwitchBit = isRf22OrNewer() and 26 or 25
+    return bit32.band(flags, bit32.lshift(1, armSwitchBit)) ~= 0
 end
 
 function M.armingToolsArmDisabledFlags()
-    local flags  = M.value(sensorTable.armdisableflags)
-    log("armdisableflags raw: 0x%X", flags)
+    local flags = math.floor(num(M.value(sensorTable.armdisableflags), 0))
+    if log then log("armdisableflags raw: 0x%X", flags) end
+
+    local is22 = isRf22OrNewer()
+    local flagTable = is22 and FLAGS_RF22 or FLAGS_RF21
+    local maxBit = is22 and 25 or 24
 
     local result = {}
-
-    local t = ""
-    for i = 0, 25 do
+    for i = 0, maxBit do
         if bit32.band(flags, bit32.lshift(1, i)) ~= 0 then
-            if i == 0 then table.insert(result, "No Gyro") end
-            if i == 1 then table.insert(result, "Failsafe is active") end
-            if i == 2 then table.insert(result, "No valid receiver signal is detected") end
-            if i == 3 then table.insert(result, "The FAILSAFE switch was activated") end
-            if i == 4 then table.insert(result, "Box Fail Safe") end
-            if i == 5 then table.insert(result, "Governor") end
-            --if i == 6 then table.insert(result, "Crash Detected") end
-            if i == 7 then table.insert(result, "Throttle not idle") end
-
-            if i == 8 then table.insert(result, "Craft is not level enough") end
-            if i == 9 then table.insert(result, "Arming too soon after power on") end
-            if i == 10 then table.insert(result, "No Pre Arm") end
-            if i == 11 then table.insert(result, "System load is too high") end
-            if i == 12 then table.insert(result, "Calibrating") end
-            if i == 13 then table.insert(result, "CLI is active") end
-            if i == 14 then table.insert(result, "CMS Menu") end
-            if i == 15 then table.insert(result, "BST") end
-
-            if i == 16 then table.insert(result, "MSP connection is active") end
-            if i == 17 then table.insert(result, "Paralyze mode activate") end
-            if i == 18 then table.insert(result, "GPS") end
-            if i == 19 then table.insert(result, "Resc") end
-            if i == 20 then table.insert(result, "RPM Filter") end
-            if i == 21 then table.insert(result, "Reboot Required") end
-            if i == 22 then table.insert(result, "DSHOT Bitbang") end
-            if i == 23 then table.insert(result, "Accelerometer calibration required") end
-
-            if i == 24 then table.insert(result, "ESC/Motor Protocol not configured") end
-            -- if i == 25 then table.insert(result, "Arm Requested") end -- Arm Switch
+            local label = flagTable[i]
+            if label ~= nil then
+                table.insert(result, label)
+            end
         end
     end
     return result
@@ -524,14 +554,11 @@ end
 function M.init(wgt)
     protocol = 0
     searchForProtocol()
-
-    -- update user selection from options
-    sensorTable.current.maxCurrentFromOptions = wgt.options.currTop or 1000
-
+    if wgt and wgt.options then
+        sensorTable.current.maxCurrentFromOptions = num(wgt.options.currTop, 1000)
+    end
 end
 
--- allow sensor table to be accessed externally
 M.sensorTable = sensorTable
-
 
 return M
