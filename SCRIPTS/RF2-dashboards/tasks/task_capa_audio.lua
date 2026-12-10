@@ -1,82 +1,168 @@
 local arg = {...}
-local baseDir = arg[1]
-local log = arg[2]
-local app_name = arg[3]
+local wgt = arg[1]
+local baseDir = arg[2]
+local log = arg[3]
+local app_name = arg[4]
+local onFlightStateChanged = arg[5]
 
 local M = {}
 
-local last_capa_perc_parted = nil
-local last_capa_anounce = 0
-
-local function m_clock()
-    return getTime() / 100
+local audio_cfg = nil
+do
+    local ok, mod = pcall(function()
+        return loadScript(baseDir .. "/parts/audio_config.lua", "btd")()
+    end)
+    if ok and type(mod) == "table" then audio_cfg = mod end
 end
 
-M.init = function(wgt)
-    last_capa_perc_parted = 100
-end
+M.FLIGHT_STATE = {
+    PRE_FLIGHT = 0,
+    ON_AIR = 1,
+    ON_AIR_PENDING = 2,
+    POST_FLIGHT = 3,
+}
+local state = M.FLIGHT_STATE.PRE_FLIGHT
 
-local function playCapacityValue_by_percent(wgt)
-    if wgt.options.enableAudio == 0 then
+local RPM_TAKEOFF_THRESHOLD = 100
+local RPM_LANDING_THRESHOLD = 50
+local STATE_CHANGE_DELAY = 500
+
+local takeoff_condition_start_time = nil
+local landing_condition_start_time = nil
+
+local function playStageAudio(eventKey, fallbackWav)
+    if wgt == nil or wgt.options == nil or wgt.options.enableAudio == 0 then
         return
     end
-
-    log("playCapacityValue: %s", wgt.values.capaPercent)
-    playFile(baseDir.."/sounds/capacity.wav")
-    playNumber(wgt.values.capaPercent, 13, 0)
+    if audio_cfg and audio_cfg.playEvent then
+        audio_cfg.playEvent(eventKey)
+    elseif fallbackWav then
+        playFile(fallbackWav)
+    end
 end
 
-local function playCapacityValue_by_mah(wgt)
-    if wgt.options.enableAudio == 0 then
+local function onEnterStatePreFlight()
+    if log then log("task_flight_stage: -> pre_flight") end
+    local oldState = state
+    state = M.FLIGHT_STATE.PRE_FLIGHT
+    if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
+end
+
+local function onEnterStateOnAirPending(head_speed)
+    if log then log("task_flight_stage: -> on_air pending (rpm: %s)", tostring(head_speed)) end
+    local oldState = state
+    state = M.FLIGHT_STATE.ON_AIR_PENDING
+    if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
+end
+
+local function onEnterStateOnAir(head_speed)
+    if log then log("task_flight_stage: -> on_air (rpm: %s)", tostring(head_speed)) end
+    local oldState = state
+    state = M.FLIGHT_STATE.ON_AIR
+    if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
+    playStageAudio("takeoff", "takeoff.wav")
+end
+
+local function onEnterStatePostFlight(head_speed)
+    if log then log("task_flight_stage: -> post_flight (rpm: %s)", tostring(head_speed)) end
+    local oldState = state
+    state = M.FLIGHT_STATE.POST_FLIGHT
+    if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
+    playStageAudio("landing", "landing.wav")
+end
+
+M.init = function(wgt_arg)
+    if wgt_arg ~= nil then wgt = wgt_arg end
+    if log then log("task_flight_stage.init called") end
+    takeoff_condition_start_time = nil
+    landing_condition_start_time = nil
+    onEnterStatePreFlight()
+end
+
+local updateStateIfNeeded = function(head_speed, is_arm)
+    local current_time = getTime()
+
+    if state == M.FLIGHT_STATE.PRE_FLIGHT or state == M.FLIGHT_STATE.ON_AIR_PENDING then
+        if head_speed < RPM_TAKEOFF_THRESHOLD or is_arm == false then
+            if takeoff_condition_start_time ~= nil then
+                if log then log("task_flight_stage: takeoff aborted") end
+                onEnterStatePreFlight()
+            end
+            takeoff_condition_start_time = nil
+            return
+        end
+
+        if takeoff_condition_start_time == nil then
+            takeoff_condition_start_time = current_time
+            onEnterStateOnAirPending(head_speed)
+            return
+        end
+
+        if (current_time - takeoff_condition_start_time) >= STATE_CHANGE_DELAY then
+            onEnterStateOnAir(head_speed)
+            takeoff_condition_start_time = nil
+        end
         return
-    end
 
-    log("playCapacityValue: %s", wgt.values.capaPercent)
-    local capa_used_parted = math.ceil(wgt.values.capaUsed / 100) * 100
-    playNumber(capa_used_parted, 14, 0)
-end
+    elseif state == M.FLIGHT_STATE.ON_AIR then
+        if head_speed > RPM_LANDING_THRESHOLD or is_arm == true then
+            landing_condition_start_time = nil
+            return
+        end
 
--- play capacity audio when capacity percent drops by 10%
--- play capacity audio when capacity percent is below 20% every 10 seconds
--- play capacity audio when capacity percent is below 30% every 20 seconds
-M.run = function(wgt, curr_dashboard)
-    if not curr_dashboard.is_need_capa_audio then
-        -- log("task_capa_audio: dashboard does not need capa audio (dashboard=%s)", curr_dashboard.name)
-        return 0
-    end
-    local new_capa = wgt.values.capaPercent
-    if new_capa == 0 then
-        return 0
-    end
-    local new_capa_parted = math.ceil(new_capa / 10) * 10
-    -- log("audio for capacity: last=%s new=%s", last_capa_perc_parted, new_capa_parted)
-    if new_capa_parted < last_capa_perc_parted then
-        last_capa_perc_parted = new_capa_parted
-        log("audio for capacity - new capacity: %s", new_capa)
-        playCapacityValue_by_percent(wgt)
-        -- playCapacityValue_by_mah(wgt)
-        return 1
-    end
+        if landing_condition_start_time == nil then
+            landing_condition_start_time = current_time
+            return
+        end
 
+        if (current_time - landing_condition_start_time) >= STATE_CHANGE_DELAY then
+            onEnterStatePostFlight(head_speed)
+            landing_condition_start_time = nil
+        end
 
-    if wgt.is_connected then
-        if new_capa_parted < 20 then
-            if m_clock() - last_capa_anounce > 10 then
-                log("task_capa_audio: time to play critical capacity")
-                playCapacityValue_by_percent(wgt)
-                last_capa_anounce = m_clock()
-            end
-        elseif new_capa_parted < 30 then
-            if m_clock() - last_capa_anounce > 20 then
-                log("task_capa_audio: time to play low capacity")
-                playCapacityValue_by_percent(wgt)
-                last_capa_anounce = m_clock()
-            end
+    elseif state == M.FLIGHT_STATE.POST_FLIGHT then
+        if head_speed < RPM_TAKEOFF_THRESHOLD or is_arm == false then
+            takeoff_condition_start_time = nil
+            return
+        end
+
+        if takeoff_condition_start_time == nil then
+            takeoff_condition_start_time = current_time
+            onEnterStateOnAirPending(head_speed)
+            return
+        end
+
+        if (current_time - takeoff_condition_start_time) >= STATE_CHANGE_DELAY then
+            onEnterStateOnAir(head_speed)
+            takeoff_condition_start_time = nil
         end
     end
+end
+
+M.getFlightStage = function() return state end
+M.getFlightStageStr = function()
+    local stateStrs = {
+        [M.FLIGHT_STATE.PRE_FLIGHT]     = "Pre-Flight",
+        [M.FLIGHT_STATE.ON_AIR_PENDING] = "On Air Pending",
+        [M.FLIGHT_STATE.ON_AIR]         = "On Air",
+        [M.FLIGHT_STATE.POST_FLIGHT]    = "Post-Flight",
+    }
+    return stateStrs[state] or "---"
+end
+
+M.isOnPreFlight = function() return state == M.FLIGHT_STATE.PRE_FLIGHT end
+M.isOnAir = function() return state == M.FLIGHT_STATE.ON_AIR end
+M.isOnGround = function() return state ~= M.FLIGHT_STATE.ON_AIR end
+M.isPostFlight = function() return state == M.FLIGHT_STATE.POST_FLIGHT end
+
+M.run = function(wgt_arg)
+    local active_wgt = wgt_arg or wgt
+    if active_wgt == nil or active_wgt.values == nil then return 0 end
+    local head_speed = tonumber(active_wgt.values.rpm)
+    local is_arm = active_wgt.values.is_arm
+    if head_speed == nil or head_speed < 0 or is_arm == nil then return 0 end
+    updateStateIfNeeded(head_speed, is_arm)
     return 0
 end
 
-
 return M
-
