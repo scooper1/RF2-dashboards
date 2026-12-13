@@ -204,7 +204,7 @@ M.build_ui = function(wgt)
         wgt.statusarea.init(wgt, "Shmuely", {
             {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly, icon="link_quality.png"  },
             {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec, icon="vbec.png" },
-            {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%dw)",     wgt.values.curr,        wgt.values.curr_max, wgt.values.watts_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current, icon="current.png"},
+            {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
             {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power, icon="tx_power.png"},
             {name="Tesc+:", ftxt=function() return string.format("Tesc+: %sC",          wgt.values.EscT_max                             ) end, sensor=wgt.tlmEngine.sensorTable.temp_esc, icon="temperature.png"},
             {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent, icon="motor.png"},
@@ -216,7 +216,7 @@ M.build_ui = function(wgt)
         wgt.statusbar.init(wgt, "Shmuely", {
             {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
             {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
-            {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%dw)",     wgt.values.curr,        wgt.values.curr_max, wgt.values.watts_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
+            {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
             {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power},
             {name="Tesc+:", ftxt=function() return string.format("Tesc+: %sC",          wgt.values.EscT_max                             ) end, sensor=wgt.tlmEngine.sensorTable.temp_esc},
             {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent},

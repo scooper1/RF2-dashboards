@@ -233,7 +233,7 @@ M.build_ui = function(wgt)
     wgt.statusbar.init(wgt, "VenbS & Shmuely", {
         {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
         {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
-        {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%dw)",     wgt.values.curr,        wgt.values.curr_max, wgt.values.watts_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
+        {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
         {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power},
         {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent},
     })

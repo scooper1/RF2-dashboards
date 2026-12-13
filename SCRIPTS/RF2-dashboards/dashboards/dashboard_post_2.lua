@@ -95,7 +95,7 @@ M.build_ui = function(wgt)
     lib_post_bar.build_ui(pMain, wgt, 1,2, lvgl2.RGB(0xFF623F), "Current",
         function()
             if wgt.values.curr_max == nil then return "--A" end
-            return string.format("+%dA (%dw)", wgt.values.curr_max, wgt.values.watts_max or 0)
+            return string.format("+%dA (%.1fhp)", wgt.values.curr_max, wgt.values.hp_max or 0)
         end,
         function() return wgt.values.curr_max_percent end,
         nil,

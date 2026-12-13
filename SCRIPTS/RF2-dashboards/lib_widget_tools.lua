@@ -11,24 +11,27 @@ M.tele_src_id = nil
 local getTime = getTime
 local lcd = lcd
 
--- better font size names
 local FS={FONT_38=XXLSIZE,FONT_24=XLSIZE, FONT_16=DBLSIZE,FONT_12=MIDSIZE,FONT_8=0,FONT_6=SMLSIZE}
 M.FS = FS
 M.FONT_LIST = {FS.FONT_6, FS.FONT_8, FS.FONT_12, FS.FONT_16, FS.FONT_24, FS.FONT_38}
-local lvSCALE = lvgl.LCD_SCALE or 1
+local lvSCALE = (lvgl and lvgl.LCD_SCALE) or 1
 
+local function num(v, default)
+    local n = tonumber(v)
+    if n == nil or n ~= n or n == math.huge or n == -math.huge then
+        return default or 0
+    end
+    return n
+end
 
----------------------------------------------------------------------------------------------------
 local function log(fmt, ...)
-    if M.m_log then
+    if M.m_log and M.m_log.info then
         M.m_log.info(fmt, ...)
     else
-        print("[" .. M.app_name .. "] " .. string.format(fmt, ...))
+        print("[" .. tostring(M.app_name or "RF2") .. "] " .. string.format(fmt, ...))
     end
 end
----------------------------------------------------------------------------------------------------
 
--- const's
 local UNIT_ID_TO_STRING = {
     "V", "A", "mA", "kts", "m/s", "f/s", "km/h", "mph", "m", "f",
     "°C", "°F", "%", "mAh", "W", "mW", "dB", "rpm", "g", "°",
@@ -36,260 +39,138 @@ local UNIT_ID_TO_STRING = {
 }
 
 function M.unitIdToString(unitId)
-    if unitId == nil then
+    local id = tonumber(unitId)
+    if id == nil or id <= 0 or id > #UNIT_ID_TO_STRING then
         return ""
     end
-    -- UNIT_RAW
-    if unitId == "0" then
-        return ""
-    end
-
-    --log("idUnit: " .. unitId)
-
-    if (unitId > 0 and unitId <= #UNIT_ID_TO_STRING) then
-        local txtUnit = UNIT_ID_TO_STRING[unitId]
-        --log("txtUnit: " .. txtUnit)
-        return txtUnit
-    end
-
-    --return "-#-"
-    return ""
+    return UNIT_ID_TO_STRING[id] or ""
 end
 
----------------------------------------------------------------------------------------------------
-
 function M.periodicInit()
-    local t = {
-        startTime = -1,
-        durationMili = -1
-    }
-    return t
+    return { startTime = -1, durationMili = -1 }
 end
 
 function M.periodicStart(t, durationMili)
-    t.startTime = getTime();
-    t.durationMili = durationMili;
+    if t == nil then return end
+    t.startTime = getTime()
+    t.durationMili = num(durationMili, -1)
 end
 
 function M.periodicStop(t)
-    t.durationMili = -1;
+    if t == nil then return end
+    t.durationMili = -1
 end
 
 function M.periodicHasPassed(t, show_log)
-    -- not started yet
-    if (t.durationMili <= 0) then
-        return false;
+    if t == nil or num(t.durationMili, -1) <= 0 then
+        return false
     end
-
-    local elapsed = getTime() - t.startTime;
-    --log('elapsed: %d (t.durationMili: %d)', elapsed, t.durationMili)
+    local elapsed = getTime() - num(t.startTime, 0)
     if show_log == true then
         log('elapsed: %0.1f/%0.1f sec', elapsed/100, t.durationMili/1000)
     end
-    local elapsedMili = elapsed * 10;
-    if (elapsedMili < t.durationMili) then
-        return false;
-    end
-    return true;
+    return (elapsed * 10) >= t.durationMili
 end
 
 function M.periodicGetElapsedTime(t, show_log)
-    local elapsed = getTime() - t.startTime;
-    local elapsedMili = elapsed * 10;
+    if t == nil then return 0 end
+    local elapsed = getTime() - num(t.startTime, 0)
+    local elapsedMili = elapsed * 10
     if show_log == true then
-        log('elapsed: %0.1f/%0.1f sec', elapsed/100, t.durationMili/1000)
+        log('elapsed: %0.1f/%0.1f sec', elapsed/100, num(t.durationMili, 0)/1000)
     end
-    return elapsedMili;
+    return elapsedMili
 end
 
 function M.periodicReset(t)
-    t.startTime = getTime();
-    --log("periodicReset()");
+    if t == nil then return end
+    t.startTime = getTime()
     M.periodicGetElapsedTime(t)
 end
 
 function M.getDurationMili(t)
-    return t.durationMili
+    return t and t.durationMili or -1
 end
-
----------------------------------------------------------------------------------------------------
 
 function M.isTelemetryAvailable()
-    local is_telem = getRSSI()
-    return is_telem > 0
-end
-
-function M.isTelemetryAvailableOld()
-    -- select telemetry source
-    if not M.tele_src_id then
-        --log("select telemetry source")
-        local tele_src = getFieldInfo("RSSI")
-        if not tele_src then tele_src = getFieldInfo("1RSS") end
-        if not tele_src then tele_src = getFieldInfo("2RSS") end
-        if not tele_src then tele_src = getFieldInfo("RQly") end
-        if not tele_src then tele_src = getFieldInfo("VFR%") end
-        if not tele_src then tele_src = getFieldInfo("VFR") end
-        if not tele_src then tele_src = getFieldInfo("TRSS") end
-        if not tele_src then tele_src = getFieldInfo("RxBt") end
-        if not tele_src then tele_src = getFieldInfo("A1") end
-
-        if tele_src == nil then
-            --log("no telemetry sensor found")
-            M.tele_src_id = nil
-            M.tele_src_name = "---"
-            return false
-        else
-            --log("telemetry sensor found: " .. tele_src.name)
-            M.tele_src_id = tele_src.id
-            M.tele_src_name = tele_src.name
-        end
-    end
-
-    if M.tele_src_id == nil then
-        return false
-    end
-
-    local rx_val = getValue(M.tele_src_id)
-    if rx_val ~= 0 then
-        return true
-    end
+    if num(getRSSI(), 0) ~= 0 then return true end
+    if num(getValue("1RSS"), 0) ~= 0 then return true end
+    if num(getValue("2RSS"), 0) ~= 0 then return true end
+    if num(getValue("RQly"), 0) > 0 then return true end
+    if num(getValue("VFR"), 0) > 0 then return true end
     return false
 end
 
----------------------------------------------------------------------------------------------------
-
--- workaround to detect telemetry-reset event, until a proper implementation on the lua interface will be created
--- this workaround assume that:
---   RSSI- is always going down
---   RSSI- is reset on the C++ side when a telemetry-reset is pressed by user
---   widget is calling this func on each refresh/background
--- on event detection, the function onTelemetryResetEvent() will be trigger
---
 function M.detectResetEvent(wgt, callback_onTelemetryResetEvent)
-    local currMinRSSI = getValue('RSSI-')
-    if (currMinRSSI == nil) then
-        log("telemetry reset event: can not be calculated")
-        return
-    end
-    if (currMinRSSI == wgt.telemResetLowestMinRSSI) then
-        --log("telemetry reset event: not found")
-        return
-    end
-
-    if (currMinRSSI < wgt.telemResetLowestMinRSSI) then
-        -- rssi just got lower, record it
+    if wgt == nil then return end
+    local currMinRSSI = tonumber(getValue('RSSI-'))
+    if currMinRSSI == nil then return end
+    wgt.telemResetLowestMinRSSI = num(wgt.telemResetLowestMinRSSI, 101)
+    if currMinRSSI == wgt.telemResetLowestMinRSSI then return end
+    if currMinRSSI < wgt.telemResetLowestMinRSSI then
         wgt.telemResetLowestMinRSSI = currMinRSSI
-        --log("telemetry reset event: not found")
         return
     end
-
-    -- reset telemetry detected
     wgt.telemResetLowestMinRSSI = 101
     log("telemetry reset event detected")
-
-    -- notify event
-    callback_onTelemetryResetEvent(wgt)
+    if callback_onTelemetryResetEvent then
+        callback_onTelemetryResetEvent(wgt)
+    end
 end
 
----------------------------------------------------------------------------------------------------
-
 function M.getSensorInfoByName(sensorName)
-    sensorName = string.gsub(sensorName, "-", "")
+    if sensorName == nil or sensorName == "" then return nil end
+    sensorName = string.gsub(tostring(sensorName), "-", "")
     sensorName = string.gsub(sensorName, "+", "")
-    local sensors = {}
-    for i=0, 59, 1 do
-        local s1 = {}
+    for i = 0, 59, 1 do
         local s2 = model.getSensor(i)
-        if s2 ~= nil then
-            --type (number) 0 = custom, 1 = calculated
-            s1.type = s2.type
-            --name (string) Name
-            s1.name = s2.name
-            --unit (number->string) See list of units in the appendix of the OpenTX Lua Reference Guide
-            s1.unit = M.unitIdToString(s2.unit)
-            --prec (number) Number of decimals
-            s1.prec = s2.prec
-            --id (number) Only custom sensors
-            s1.id = s2.id
-            --instance (number) Only custom sensors
-            s1.instance = s2.instance
-            --formula (number) Only calculated sensors. 0 = Add etc. see list of formula choices in Companion popup
-            s1.formula = s2.formula
-
-            -- log("getSensorInfo: %d. name: %s, unit: %s , prec: %s , id: %s , instance: %s ", i, s2.name, s2.unit, s2.prec, s2.id, s2.instance)
-
-            if s2.name == sensorName then
-                return s1
-            end
+        if s2 ~= nil and s2.name == sensorName then
+            return {
+                type = s2.type,
+                name = s2.name,
+                unit = M.unitIdToString(s2.unit),
+                prec = s2.prec,
+                id = s2.id,
+                instance = s2.instance,
+                formula = s2.formula,
+            }
         end
-
     end
-
     return nil
- end
+end
 
- function M.getSensorPrecession(sensorName)
+function M.getSensorPrecession(sensorName)
     local sensorInfo = M.getSensorInfoByName(sensorName)
-    if (sensorInfo == nil) then
-        log("getSensorPrecession: not found sensor [%s]", sensorName)
-        return -1
-    end
-
-    log("getSensorPrecession: name: %s, prec: %s , id: %s", sensorInfo.name, sensorInfo.prec, sensorInfo.id)
+    if sensorInfo == nil then return -1 end
     return sensorInfo.prec
 end
 
-
--- function M.getSensorId(sensorName)
---     local sensorInfo = M.getSensorInfoByName(sensorName)
---     if (sensorInfo == nil) then
---         log("getSensorId: not found sensor [%s]", sensorName)
---         return -1
---     end
-
---     log("getSensorId: name: %s, prec: %s , id: %s", sensorInfo.name, sensorInfo.prec, sensorInfo.id)
---     return sensorInfo.id
--- end
-
-
 function M.isSensorExist(sensorName)
-    local sensorInfo = M.getSensorInfoByName(sensorName)
-    local is_exist = (sensorInfo ~= nil)
-    log("getSensorInfo: [%s] is_exist: %s", sensorName, is_exist)
-    return is_exist
- end
+    return M.getSensorInfoByName(sensorName) ~= nil
+end
 
----------------------------------------------------------------------------------------------------
--- workaround for bug in getFieldInfo()  why?
 function M.cleanInvalidCharFromGetFieldInfo(sourceName)
-
-    if string.byte(string.sub(sourceName, 1, 1)) > 127 then
+    if sourceName == nil or #sourceName == 0 then return "" end
+    if #sourceName > 0 and string.byte(string.sub(sourceName, 1, 1)) > 127 then
         sourceName = string.sub(sourceName, 2, -1)
     end
-    if string.byte(string.sub(sourceName, 1, 1)) > 127 then
+    if #sourceName > 0 and string.byte(string.sub(sourceName, 1, 1)) > 127 then
         sourceName = string.sub(sourceName, 2, -1)
     end
     return sourceName
 end
 
--- workaround for bug in getSourceName()
 function M.getSourceNameCleaned(source)
+    if source == nil then return "N/A" end
     local sourceName = getSourceName(source)
-    if (sourceName == nil) then
-        return "N/A"
-    end
-    local sourceName = M.cleanInvalidCharFromGetFieldInfo(sourceName)
-    return sourceName
+    if sourceName == nil then return "N/A" end
+    return M.cleanInvalidCharFromGetFieldInfo(sourceName)
 end
-
-------------------------------------------------------------------------------------------------------
 
 function M.getFontSizeRelative(orgFontSize, delta)
     for i = 1, #M.FONT_LIST do
         if M.FONT_LIST[i] == orgFontSize then
-            local newIndex = i + delta
-            newIndex = math.min(newIndex, #M.FONT_LIST)
-            newIndex = math.max(newIndex, 1)
+            local newIndex = math.max(1, math.min(#M.FONT_LIST, i + num(delta, 0)))
             return M.FONT_LIST[newIndex]
         end
     end
@@ -298,7 +179,6 @@ end
 
 function M.getFontIndex(fontSize, defaultFontSize)
     for i = 1, #M.FONT_LIST do
-        -- log("M.FONT_SIZES[%d]: %d (%d)", i, M.FONT_LIST[i], fontSize)
         if M.FONT_LIST[i] == fontSize then
             return i
         end
@@ -306,90 +186,42 @@ function M.getFontIndex(fontSize, defaultFontSize)
     return defaultFontSize
 end
 
-------------------------------------------------------------------------------------------------------
-
 function M.lcdSizeTextFixed(txt, font_size)
-    local ts_w, ts_h = lcd.sizeText(txt, font_size)
-
+    local s = tostring(txt or "")
+    local f = font_size or FS.FONT_6
+    local ts_w, ts_h = lcd.sizeText(s, f)
     local v_offset = 0
-    if font_size == FS.FONT_38 then
-        v_offset = -4*lvSCALE
-        ts_h = 50*lvSCALE
-        ts_w=ts_w-3
-    elseif font_size == FS.FONT_24 then
-        v_offset = -4*lvSCALE
-        ts_h = 38*lvSCALE
-    elseif font_size == FS.FONT_16 then
-        v_offset = -6*lvSCALE
-        ts_h = 28*lvSCALE
-    elseif font_size == FS.FONT_12 then
-        v_offset = -5*lvSCALE
-        ts_h = 20*lvSCALE
-    elseif font_size == FS.FONT_8 then
-        v_offset = -3*lvSCALE
-        ts_h = 15*lvSCALE
-    elseif font_size == FS.FONT_6 then
-        v_offset = -2*lvSCALE
-        ts_h = 14*lvSCALE
+    if f == FS.FONT_38 then
+        v_offset = -4*lvSCALE; ts_h = 50*lvSCALE; ts_w = ts_w - 3
+    elseif f == FS.FONT_24 then
+        v_offset = -4*lvSCALE; ts_h = 38*lvSCALE
+    elseif f == FS.FONT_16 then
+        v_offset = -6*lvSCALE; ts_h = 28*lvSCALE
+    elseif f == FS.FONT_12 then
+        v_offset = -5*lvSCALE; ts_h = 20*lvSCALE
+    elseif f == FS.FONT_8 then
+        v_offset = -3*lvSCALE; ts_h = 15*lvSCALE
+    elseif f == FS.FONT_6 then
+        v_offset = -2*lvSCALE; ts_h = 14*lvSCALE
     end
     return ts_w, ts_h, v_offset
 end
 
 function M.getFontSize(wgt, txt, max_w, max_h, max_font_size)
-    local maxFontIndex = M.getFontIndex(max_font_size, nil)
-    --log("getFontSize() [%s] %dx%d (maxIndex: %d)", txt, max_w, max_h, maxFontIndex)
-
-    if maxFontIndex>=6 then
-        local w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_38)
-        if w <= max_w and h <= max_h then
-            log("[%s] FS.FONT_38 %dx%d", txt, w, h)
-            return FS.FONT_38, w, h, v_offset
-        else
-            -- log("[%s] FS.FONT_38 %dx%d (too small)", txt, w, h)
+    local maxFontIndex = M.getFontIndex(max_font_size, 1)
+    local mw = num(max_w, 0)
+    local mh = num(max_h, 0)
+    for idx = maxFontIndex, 2, -1 do
+        local f = M.FONT_LIST[idx]
+        local w, h, v_offset = M.lcdSizeTextFixed(txt, f)
+        if w <= mw and h <= mh then
+            return f, w, h, v_offset
         end
     end
-
-    local w, h, v_offset
-    if maxFontIndex>=5 then
-        w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_24)
-        if w <= max_w and h <= max_h then
-            -- log("[%s] FS.FONT_24 %dx%d", txt, w, h)
-            return FS.FONT_24, w, h, v_offset
-        end
-    end
-
-    if maxFontIndex>=4 then
-        w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_16)
-        if w <= max_w and h <= max_h then
-            -- log("[%s] FS.FONT_16 %dx%d", txt, w, h, txt)
-            return FS.FONT_16, w, h, v_offset
-        end
-    end
-
-    if maxFontIndex>=3 then
-    w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_12)
-        if w <= max_w and h <= max_h then
-            -- log("[%s] FS.FONT_12 %dx%d", txt, w, h, txt)
-            return FS.FONT_12, w, h, v_offset
-        end
-    end
-
-    if maxFontIndex>=2 then
-        w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_8)
-        if w <= max_w and h <= max_h then
-            -- log("[%s] FS.FONT_8 %dx%d", txt, w, h, txt)
-            return FS.FONT_8, w, h, v_offset
-        end
-    end
-
-    w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_6)
-    -- log("[%s] FS.FONT_6 %dx%d", txt, w, h, txt)
+    local w, h, v_offset = M.lcdSizeTextFixed(txt, FS.FONT_6)
     return FS.FONT_6, w, h, v_offset
 end
 
-------------------------------------------------------------------------------------------------------
-
--- Data gathered from commercial lipo sensors
 local percent_list_lipo = {
     {3.000,  0},
     {3.093,  1}, {3.196,  2}, {3.301,  3}, {3.401,  4}, {3.477,  5}, {3.544,  6}, {3.601,  7}, {3.637,  8}, {3.664,  9}, {3.679, 10},
@@ -404,71 +236,48 @@ local percent_list_lipo = {
     {4.116, 91}, {4.120, 92}, {4.125, 93}, {4.129, 94}, {4.135, 95}, {4.145, 96}, {4.176, 97}, {4.179, 98}, {4.193, 99}, {4.200,100},
 }
 
---- return the percentage remaining in a single Lipo cel
 M.getCellPercent = function(cellValue)
-    if cellValue == nil then
+    local v = tonumber(cellValue)
+    if v == nil or v ~= v or v <= percent_list_lipo[1][1] then
         return 0
     end
-
-    -- if voltage too low, return 0%
-    if cellValue <= percent_list_lipo[1][1] then
-        return 0
-    end
-
-    -- if voltage too high, return 100%
-    if cellValue >= percent_list_lipo[#percent_list_lipo][1] then
+    if v >= percent_list_lipo[#percent_list_lipo][1] then
         return 100
     end
-
-    -- binary search
-    local l = 1
-    local u = #percent_list_lipo
-    while true do
+    local l, u = 1, #percent_list_lipo
+    while l <= u do
         local n = (u + l) // 2
-        if cellValue >= percent_list_lipo[n][1] and cellValue <= percent_list_lipo[n+1][1] then
-            -- return closest value
-            if cellValue < (percent_list_lipo[n][1] + percent_list_lipo[n + 1][1]) / 2 then
+        if v >= percent_list_lipo[n][1] and v <= percent_list_lipo[n+1][1] then
+            if v < (percent_list_lipo[n][1] + percent_list_lipo[n+1][1]) / 2 then
                 return percent_list_lipo[n][2]
             else
                 return percent_list_lipo[n+1][2]
             end
         end
-        if cellValue < percent_list_lipo[n][1] then
-            u = n
-        else
-            l = n
-        end
+        if v < percent_list_lipo[n][1] then u = n - 1 else l = n + 1 end
     end
-
     return 0
 end
 
 M.calcCellCount = function(singleVoltage)
-    local topCellVoltage_lipo = 4.30
-    local topCellVoltage = topCellVoltage_lipo
-
-    for i = 1, 12 do
-        -- log("calcCellCount %s <? %s", singleVoltage, topCellVoltage*i)
-        if singleVoltage < topCellVoltage*i then
-            -- log("calcCellCount %s --> %s", singleVoltage, i)
+    local v = tonumber(singleVoltage)
+    if v == nil or v ~= v or v <= 0 then
+        return 1
+    end
+    local topCellVoltage = 4.30
+    for i = 1, 14 do
+        if v < topCellVoltage * i then
             return i
         end
     end
-
-    log("no match found" .. singleVoltage)
     return 1
 end
 
-
 M.isFileExist = function(file_name)
-    -- log("is_file_exist()")
+    if file_name == nil or file_name == "" then return false end
     local hFile = io.open(file_name, "r")
-    if hFile == nil then
-        -- log("file not exist - %s", file_name)
-        return false
-    end
+    if hFile == nil then return false end
     io.close(hFile)
-    -- log("file exist - %s", file_name)
     return true
 end
 
