@@ -174,8 +174,14 @@ M.build_ui = function(wgt)
         wgt.tlmEngine.sensorTable.batt_voltage
     )
 
+    lib_post_bar.build_ui(pMain, wgt, 2,5, lvgl2.RGB(0x1F96C2), "Rotor Time",
+        function() return wgt.values.rotor_time_str or "00:00" end,
+        function() return 100 end,
+        nil,
+        wgt.tlmEngine.sensorTable.rpm
+    )
     -- status bar
-    wgt.statusbar.init(wgt, "Shmuely", {
+    wgt.statusbar.init(wgt, "Shmuely_SC", {
     })
     wgt.statusbar.build_ui(pMain, wgt)
 

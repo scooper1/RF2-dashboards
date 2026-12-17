@@ -14,7 +14,7 @@
 ---- #########################################################################
 
 local app_name = "RF2-dashboards"
-local app_ver = "2.2.22"
+local app_ver = "2.2.22(sc)"
 
 local baseDir = "/SCRIPTS/RF2-dashboards"
 local inSimu = string.sub(select(2, getVersion()), -4) == "simu"
@@ -260,10 +260,35 @@ local function updateTimeCount(wgt)
     wgt.values.timer_str = time_str
 end
 
+local function updateRotorFlightTime(wgt)
+    local now = getTime()
+    local rpm = tonumber(wgt.values.rpm) or 0
+
+    if wgt.is_connected and rpm > 50 then
+        if wgt.last_rotor_tick ~= nil then
+            local dt = now - wgt.last_rotor_tick
+            if dt > 0 and dt < 500 then
+                wgt.rotor_flight_ticks = (wgt.rotor_flight_ticks or 0) + dt
+            end
+        end
+        wgt.last_rotor_tick = now
+    else
+        wgt.last_rotor_tick = nil
+    end
+
+    local total_sec = math.floor((wgt.rotor_flight_ticks or 0) / 100)
+    local mm = math.floor(total_sec / 60)
+    local ss = total_sec % 60
+    wgt.values.rotor_time_str = string.format("%02d:%02d", mm, ss)
+end
+
+
 local function updateHeadspeed(wgt)
-    wgt.values.rpm = wgt.tlmEngine.value(wgt.tlmEngine.sensorTable.rpm)
-    wgt.values.rpm_max = wgt.tlmEngine.valueMax(wgt.tlmEngine.sensorTable.rpm)
-    wgt.values.rpm_percent = (wgt.values.rpm_max > 0) and math.min(100, math.floor(100 * (wgt.values.rpm / wgt.values.rpm_max))) or 0
+    local rpm = tonumber(wgt.tlmEngine.value(wgt.tlmEngine.sensorTable.rpm)) or 0
+    local rpm_max = tonumber(wgt.tlmEngine.valueMax(wgt.tlmEngine.sensorTable.rpm)) or 0
+    wgt.values.rpm = rpm
+    wgt.values.rpm_max = rpm_max
+    wgt.values.rpm_percent = (rpm_max > 0) and math.min(100, math.floor(100 * (rpm / rpm_max))) or 0
 end
 
 local function updateProfiles(wgt)
@@ -324,22 +349,24 @@ local function updateCurr(wgt)
     wgt.values.curr_percent     = math.min(100, math.floor(100 * (val / curr_top)))
     wgt.values.curr_max_percent = math.min(100, math.floor(100 * (val_max / curr_top)))
 end
-
 local function updateCapa(wgt)
-    if wgt.is_connected == false and (wgt.values.capaTotal or -1) > 0 then
+    -- Freeze last valid capacity & mAh used when RX disconnects
+    if wgt.is_connected == false and ((wgt.values.capaUsed or 0) > 0 or (wgt.values.capaTotal or -1) > 0) then
         return
     end
 
-    local val            = wgt.tlmEngine.value(wgt.tlmEngine.sensorTable.capa)
+    local val            = tonumber(wgt.tlmEngine.value(wgt.tlmEngine.sensorTable.capa)) or 0
+    local val_max        = tonumber(wgt.tlmEngine.valueMax(wgt.tlmEngine.sensorTable.capa)) or 0
+    local used           = math.max(val, val_max)
+
     wgt.values.capaTotal = (rf2_curr_model_static_data.battery_capacity or 0) * (100 - wgt.options.reserve_capa) // 100
-    wgt.values.capaUsed  = val
+    wgt.values.capaUsed  = used
 
     if wgt.values.capaTotal == nil or wgt.values.capaTotal == 0 then
         wgt.values.capaTotal = -1
-        wgt.values.capaUsed = 0
     end
 
-    wgt.values.capaRemain = wgt.values.capaTotal - wgt.values.capaUsed
+    wgt.values.capaRemain = (wgt.values.capaTotal > 0) and (wgt.values.capaTotal - wgt.values.capaUsed) or 0
     wgt.values.capaPercent = (wgt.values.capaTotal > 0) and math.floor(100 * wgt.values.capaRemain // wgt.values.capaTotal) or 0
     local p = wgt.values.capaPercent
     if (p < CAPA_LOW_PERCENT) then
@@ -429,16 +456,35 @@ local function updateELRS(wgt)
     wgt.values.link_tx_power_max = wgt.tlmEngine.valueMax(wgt.tlmEngine.sensorTable.link_tx_power)
 end
 
+local function playConfiguredPrompt(wgt, eventKey, fallbackWav)
+    if wgt.options.enableAudio == 0 then return end
+    if audio_cfg and audio_cfg.playEvent then
+        audio_cfg.playEvent(eventKey)
+    elseif fallbackWav then
+        playFile(baseDir .. "/sounds/" .. fallbackWav)
+    end
+end
+
+
 local function updateGovernor(wgt)
     local gov_val = wgt.tlmEngine.value(wgt.tlmEngine.sensorTable.gov_state)
     local prev_gov = wgt.values.governor_id
     wgt.values.governor_id  = gov_val
     wgt.values.governor_str = GOV_STATE_LABELS[gov_val] or "---"
 
+    if gov_val == 4 then
+        wgt.values.governorColor = GREEN
+    elseif gov_val == 6 or gov_val == 8 then
+        wgt.values.governorColor = RED
+    else
+        wgt.values.governorColor = YELLOW
+    end
+
     if wgt.is_connected and prev_gov ~= nil and prev_gov ~= -1 and gov_val ~= prev_gov and GOV_STATE_LABELS[gov_val] ~= nil then
         playConfiguredPrompt(wgt, "gov_" .. tostring(gov_val), "gov_" .. tostring(gov_val) .. ".wav")
     end
 end
+
 
 local function updateFlightMode(wgt)
     if getFlightMode then
@@ -448,15 +494,6 @@ local function updateFlightMode(wgt)
     else
         wgt.values.flight_mode_id  = 0
         wgt.values.flight_mode_str = "FM0"
-    end
-end
-
-local function playConfiguredPrompt(wgt, eventKey, fallbackWav)
-    if wgt.options.enableAudio == 0 then return end
-    if audio_cfg and audio_cfg.playEvent then
-        audio_cfg.playEvent(eventKey)
-    elseif fallbackWav then
-        playFile(baseDir .. "/sounds/" .. fallbackWav)
     end
 end
 
@@ -491,13 +528,13 @@ local function checkPreFlightAudio(wgt)
 end
 
 local function checkLowRpmAudio(wgt)
-    if not wgt.is_connected or not wgt.task_flight_stage.isOnAir() then
+    if not wgt.is_connected or wgt.task_flight_stage == nil or not wgt.task_flight_stage.isOnAir() then
         wgt.last_low_rpm_alert = 0
         return
     end
 
-    local rpm = wgt.values.rpm or 0
-    local rpm_max = wgt.values.rpm_max or 0
+    local rpm = tonumber(wgt.values.rpm) or 0
+    local rpm_max = tonumber(wgt.values.rpm_max) or 0
     if rpm > 0 and rpm_max > 500 and rpm < (rpm_max * LOW_RPM_RATIO) then
         if (m_clock() - (wgt.last_low_rpm_alert or 0)) > 5 then
             playConfiguredPrompt(wgt, "low_rpm", "low_rpm.wav")
@@ -604,6 +641,8 @@ local function onFlightStateChanged(wgt, oldState, newState)
         end
         wgt.values.watts_max = 0
         wgt.tlmEngine.is_post_flight = false
+        wgt.rotor_flight_ticks = 0
+        wgt.last_rotor_tick = nil
     elseif newState == wgt.task_flight_stage.FLIGHT_STATE.ON_AIR then
         build_ui(wgt, dashboard_file_name)
         wgt.tlmEngine.is_post_flight = false
@@ -681,8 +720,12 @@ local function update(wgt, options)
         model_total_flights = nil,
         model_total_time = nil,
         model_total_time_str = "---",
+        rotor_time_str = "00:00",
+        governorColor = YELLOW,
     }
 
+    wgt.rotor_flight_ticks = 0
+    wgt.last_rotor_tick = nil
     wgt.isNeedTopbar = (wgt.zone.w == LCD_W and wgt.zone.h == LCD_H)
     wgt.selfTopbarHeight = wgt.isNeedTopbar and 40 or 0
 
@@ -753,6 +796,7 @@ local function background(wgt)
 
     updateTimeCount(wgt)
     updateHeadspeed(wgt)
+    updateRotorFlightTime(wgt)
     updateProfiles(wgt)
     updateCell(wgt)
     updateCurr(wgt)

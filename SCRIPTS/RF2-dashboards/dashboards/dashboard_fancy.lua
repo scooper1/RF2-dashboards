@@ -111,7 +111,7 @@ M.build_ui = function(wgt)
                 end
             },
             {type="label", x=22*lvSCALE, y=24*lvSCALE, color=titleGreyColor, font=FS.FONT_6, text=function() return wgt.values.flight_stage_str end},
-            {type="label", x=22*lvSCALE, y=38*lvSCALE, color=YELLOW, font=FS.FONT_6,
+            {type="label", x=22*lvSCALE, y=38*lvSCALE, color=function() return wgt.values.governorColor or YELLOW end, font=FS.FONT_6,
                 text=function() return string.format("Gov: %s  %s", wgt.values.governor_str or "---", wgt.values.flight_mode_str or "FM0") end
             },
         }
@@ -184,10 +184,10 @@ M.build_ui = function(wgt)
     local row_gap = 4*lvSCALE
     pMain:label({
         pos=function()
-            local dev_w = tools.lcdSizeTextFixed("Shmuely", FS.FONT_6)
+            local dev_w = tools.lcdSizeTextFixed("Shmuely_SC", FS.FONT_6)
             return wgt.zone.w - dev_w - row_gap, row_gap
         end,
-        text="Shmuely",
+        text="Shmuely_SC",
         font=FS.FONT_6,
         color=YELLOW,
     })
@@ -201,7 +201,7 @@ M.build_ui = function(wgt)
 
     if (LCD_H>272) then
         -- status area (800x480)
-        wgt.statusarea.init(wgt, "Shmuely", {
+        wgt.statusarea.init(wgt, "Shmuely_SC", {
             {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly, icon="link_quality.png"  },
             {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec, icon="vbec.png" },
             {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
@@ -209,11 +209,13 @@ M.build_ui = function(wgt)
             {name="Tesc+:", ftxt=function() return string.format("Tesc+: %sC",          wgt.values.EscT_max                             ) end, sensor=wgt.tlmEngine.sensorTable.temp_esc, icon="temperature.png"},
             {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent, icon="motor.png"},
             {name="Thr+:",  ftxt=function() return string.format("vCell-: %.02fv",      wgt.values.vcel_min                             ) end, sensor=wgt.tlmEngine.sensorTable.batt_voltage, icon="cell_voltage.png"},
+            {name="Time:",  ftxt=function() return string.format("Rotor: %s",           wgt.values.rotor_time_str or "00:00"            ) end, sensor=wgt.tlmEngine.sensorTable.rpm},
+
         })
         wgt.statusarea.build_ui(pMain, wgt)
     else
         -- status bar (480x272)
-        wgt.statusbar.init(wgt, "Shmuely", {
+        wgt.statusbar.init(wgt, "Shmuely_SC", {
             {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
             {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
             {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},

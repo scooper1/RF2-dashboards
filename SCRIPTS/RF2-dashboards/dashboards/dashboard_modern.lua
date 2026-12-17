@@ -112,7 +112,7 @@ M.build_ui = function(wgt)
     -- governor & flight mode
     pMain:build({{type="box", x=235*lvSCALE, y=0,
         children={
-            {type="label", text=function() return string.format("Gov: %s", wgt.values.governor_str or "---") end, x=0, y=4*lvSCALE, font=FS.FONT_6, color=YELLOW},
+            {type="label", text=function() return string.format("Gov: %s", wgt.values.governor_str or "---") end, x=0, y=4*lvSCALE, font=FS.FONT_6, color=function() return wgt.values.governorColor or YELLOW end},
             {type="label", text=function() return wgt.values.flight_mode_str or "FM0" end, x=0, y=20*lvSCALE, font=FS.FONT_6, color=titleGreyColor},
         }
     }})
@@ -230,12 +230,13 @@ M.build_ui = function(wgt)
     })
 
     -- status bar
-    wgt.statusbar.init(wgt, "VenbS & Shmuely", {
+    wgt.statusbar.init(wgt, "VenbS & Shmuely_SC", {
         {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
         {name="VBec-:", ftxt=function() return string.format("VBec: %0.1f/%0.1fV",  wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
         {name="Curr+:", ftxt=function() return string.format("A: %d/%dA (%.1fhp)",  wgt.values.curr,        wgt.values.curr_max, wgt.values.hp_max or 0) end, sensor=wgt.tlmEngine.sensorTable.current},
         {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power},
         {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent},
+        {name="Time:",  ftxt=function() return string.format("Rotor: %s",           wgt.values.rotor_time_str or "00:00"            ) end, sensor=wgt.tlmEngine.sensorTable.rpm},
     })
     wgt.statusbar.build_ui(pMain, wgt)
 

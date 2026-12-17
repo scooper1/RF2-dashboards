@@ -157,11 +157,14 @@ M.build_ui = function(wgt)
             -- time
             {type="label", text="Time", x=8*lvSCALE, y=isizeh+50*lvSCALE, font=FS.FONT_6, color=titleGreyColor},
             {type="label", text=function() return wgt.values.timer_str end, x=8*lvSCALE, y=isizeh+60*lvSCALE, font=FS.FONT_16 ,color=txtColor},
+            {type="label", text="Rotor Time (>50rpm)", x=8*lvSCALE, y=isizeh+90*lvSCALE, font=FS.FONT_6, color=titleGreyColor},
+            {type="label", text=function() return wgt.values.rotor_time_str or "00:00" end, x=8*lvSCALE, y=isizeh+102*lvSCALE, font=FS.FONT_12, color=txtColor},
+
         }
     })
 
     -- status bar
-    wgt.statusbar.init(wgt, "Shmuely", {
+    wgt.statusbar.init(wgt, "Shmuely_SC", {
     })
     wgt.statusbar.build_ui(pMain, wgt)
 

@@ -24,11 +24,15 @@ M.FLIGHT_STATE = {
 local state = M.FLIGHT_STATE.PRE_FLIGHT
 
 local RPM_TAKEOFF_THRESHOLD = 100
-local RPM_LANDING_THRESHOLD = 50
+local LANDING_AVG_RATIO = 0.25
 local STATE_CHANGE_DELAY = 500
+local LANDING_DEBOUNCE = 150 -- 1.5s confirmation so a single 0-RPM packet never flashes summary
 
 local takeoff_condition_start_time = nil
 local landing_condition_start_time = nil
+local seen_disarm_since_post = true
+local rpm_sum = 0
+local rpm_samples = 0
 
 local function playStageAudio(eventKey, fallbackWav)
     if wgt == nil or wgt.options == nil or wgt.options.enableAudio == 0 then
@@ -45,6 +49,8 @@ local function onEnterStatePreFlight()
     if log then log("task_flight_stage: -> pre_flight") end
     local oldState = state
     state = M.FLIGHT_STATE.PRE_FLIGHT
+    rpm_sum = 0
+    rpm_samples = 0
     if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
 end
 
@@ -59,6 +65,8 @@ local function onEnterStateOnAir(head_speed)
     if log then log("task_flight_stage: -> on_air (rpm: %s)", tostring(head_speed)) end
     local oldState = state
     state = M.FLIGHT_STATE.ON_AIR
+    rpm_sum = 0
+    rpm_samples = 0
     if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
     playStageAudio("takeoff", "takeoff.wav")
 end
@@ -67,6 +75,7 @@ local function onEnterStatePostFlight(head_speed)
     if log then log("task_flight_stage: -> post_flight (rpm: %s)", tostring(head_speed)) end
     local oldState = state
     state = M.FLIGHT_STATE.POST_FLIGHT
+    seen_disarm_since_post = false
     if onFlightStateChanged then onFlightStateChanged(wgt, oldState, state) end
     playStageAudio("landing", "landing.wav")
 end
@@ -76,6 +85,9 @@ M.init = function(wgt_arg)
     if log then log("task_flight_stage.init called") end
     takeoff_condition_start_time = nil
     landing_condition_start_time = nil
+    seen_disarm_since_post = true
+    rpm_sum = 0
+    rpm_samples = 0
     onEnterStatePreFlight()
 end
 
@@ -105,23 +117,35 @@ local updateStateIfNeeded = function(head_speed, is_arm)
         return
 
     elseif state == M.FLIGHT_STATE.ON_AIR then
-        if head_speed > RPM_LANDING_THRESHOLD or is_arm == true then
-            landing_condition_start_time = nil
+        local avg_rpm = (rpm_samples > 0) and (rpm_sum / rpm_samples) or (tonumber(wgt and wgt.values and wgt.values.rpm_max) or 0)
+        local landing_threshold = math.max(RPM_TAKEOFF_THRESHOLD, avg_rpm * LANDING_AVG_RATIO)
+
+        if head_speed < landing_threshold then
+            if landing_condition_start_time == nil then
+                landing_condition_start_time = current_time
+            elseif (current_time - landing_condition_start_time) >= LANDING_DEBOUNCE then
+                landing_condition_start_time = nil
+                onEnterStatePostFlight(head_speed)
+            end
             return
         end
 
-        if landing_condition_start_time == nil then
-            landing_condition_start_time = current_time
-            return
+        landing_condition_start_time = nil
+        if head_speed > RPM_TAKEOFF_THRESHOLD then
+            rpm_sum = rpm_sum + head_speed
+            rpm_samples = rpm_samples + 1
         end
-
-        if (current_time - landing_condition_start_time) >= STATE_CHANGE_DELAY then
-            onEnterStatePostFlight(head_speed)
-            landing_condition_start_time = nil
-        end
+        return
 
     elseif state == M.FLIGHT_STATE.POST_FLIGHT then
-        if head_speed < RPM_TAKEOFF_THRESHOLD or is_arm == false then
+        if is_arm == false then
+            seen_disarm_since_post = true
+            takeoff_condition_start_time = nil
+            return
+        end
+
+        -- Do not start a new flight or reset min/max stats until disarmed after previous flight
+        if not seen_disarm_since_post or head_speed < RPM_TAKEOFF_THRESHOLD then
             takeoff_condition_start_time = nil
             return
         end

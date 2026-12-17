@@ -94,7 +94,7 @@ M.build_ui = function(wgt)
                 end
             },
             {type="label", x=22*lvSCALE, y=24*lvSCALE, color=titleGreyColor, font=FS.FONT_6, text=function() return wgt.values.flight_stage_str end},
-            {type="label", x=22*lvSCALE, y=38*lvSCALE, color=YELLOW, font=FS.FONT_6,
+            {type="label", x=22*lvSCALE, y=38*lvSCALE, color=function() return wgt.values.governorColor or YELLOW end, font=FS.FONT_6,
                 text=function() return string.format("Gov: %s  %s", wgt.values.governor_str or "---", wgt.values.flight_mode_str or "FM0") end
             },
         }
@@ -161,11 +161,12 @@ M.build_ui = function(wgt)
     })
 
     -- status bar
-    wgt.statusbar.init(wgt, "Shmuely", {
+    wgt.statusbar.init(wgt, "Shmuely_SC", {
         {name="LQ-:",   ftxt=function() return string.format("LQ: %s/%s%%",         wgt.values.link_rqly,   wgt.values.link_rqly_min) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.link_rqly  },
         {name="RxBat-:",ftxt=function() return string.format("RxBat: %0.2f/%0.2fV", wgt.values.vbec,        wgt.values.vbec_min     ) end, color=GREEN, sensor=wgt.tlmEngine.sensorTable.vbec },
         {name="TPwr+:", ftxt=function() return string.format("TPwr+: %smw",         wgt.values.link_tx_power_max                    ) end, sensor=wgt.tlmEngine.sensorTable.link_tx_power},
         {name="Thr+:",  ftxt=function() return string.format("Thr+: %s%%",          wgt.values.thr_max                              ) end, sensor=wgt.tlmEngine.sensorTable.throttle_percent},
+        {name="Time:",  ftxt=function() return string.format("Rotor: %s",           wgt.values.rotor_time_str or "00:00"            ) end, sensor=wgt.tlmEngine.sensorTable.rpm},
     })
     wgt.statusbar.build_ui(pMain, wgt)
 
